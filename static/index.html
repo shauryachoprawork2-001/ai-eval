@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer support</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f3f4fb; color: #1f2340; }
+  main { max-width: 640px; margin: auto; height: 100dvh; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+  h1 { font-size: 1.2rem; margin: 0; }
+  #log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; background: #fff; }
+  .me { align-self: flex-end; background: #4f46e5; color: #fff; }
+  .note { font-size: .75rem; color: #6b7090; }
+  form { display: flex; gap: 8px; }
+  input, select, button { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfd2ea; }
+  input { flex: 1; min-width: 0; }
+  button { background: #4f46e5; color: #fff; border: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Customer support</h1>
+  <label>Demo customer <select id="who"></select></label>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="text" placeholder="Where is my order 1001?" autocomplete="off" maxlength="1000" required>
+    <button>Send</button>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let token;
+function add(text, cls) {
+  const div = document.createElement('div');
+  div.className = cls;
+  div.textContent = text;   // textContent, so replies can't inject HTML
+  $('log').append(div);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+async function post(url, body) {
+  const res = await fetch(url, {method: 'POST', body: JSON.stringify(body),
+    headers: {'Content-Type': 'application/json', ...(token && {'X-Session': token})}});
+  const data = await res.json();
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Request failed');
+  return data;
+}
+async function login() {
+  token = null;
+  $('log').replaceChildren();
+  token = (await post('/login', {customer_id: Number($('who').value)})).token;
+}
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const message = $('text').value.trim();
+  if (!message) return;
+  add(message, 'msg me');
+  $('text').value = '';
+  try {
+    const r = await post('/chat', {message});
+    add(r.reply, 'msg');
+    if (r.tools_used.length) add('Tools used: ' + r.tools_used.join(', '), 'note');
+  } catch (err) { add(err.message, 'note'); }
+});
+$('who').addEventListener('change', login);
+fetch('/customers').then(r => r.json()).then(list => {
+  list.forEach(c => $('who').add(new Option(c.name, c.id)));
+  login();
+});
+</script>
+</body>
+</html>
